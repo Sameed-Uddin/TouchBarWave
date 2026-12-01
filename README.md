@@ -2,6 +2,8 @@
 
 A live Spotify visualizer for the MacBook Pro Touch Bar.
 
+![TouchBarWave on a MacBook Pro Touch Bar: album cover, song and artist, and a waveform colored from the album art, changing across three songs](docs/demo.gif)
+
 Tap the album-art button in the control strip and the whole Touch Bar turns into a now-playing display: the album cover, the song and artist, and a glowing waveform that reacts to the music in real time, colored from the album art.
 
 ## Features

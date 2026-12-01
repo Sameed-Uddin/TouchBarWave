@@ -36,6 +36,17 @@ final class SpotifyNowPlaying {
 
     @objc private func playbackChanged(_ note: Notification) { refresh() }
 
+    func skip(_ direction: SkipDirection) {
+        // Spotify's "previous track" restarts the song if it's a few seconds in, so rewind first to really go back.
+        let source = switch direction {
+        case .next: "tell application \"Spotify\" to next track"
+        case .previous: "tell application \"Spotify\"\nset player position to 0\nprevious track\nend tell"
+        }
+        var error: NSDictionary?
+        NSAppleScript(source: source)?.executeAndReturnError(&error)
+        if let error { NSLog("TouchBarWave: AppleScript error \(error)") }
+    }
+
     func refresh() {
         // Only talk to Spotify while it's running; `tell application` would otherwise launch it.
         guard !NSRunningApplication.runningApplications(withBundleIdentifier: Self.bundleID).isEmpty else { return }

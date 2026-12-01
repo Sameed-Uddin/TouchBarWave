@@ -1,14 +1,14 @@
 import AppKit
 
 /// What the Touch Bar shows after tapping the Spotify button:
-/// cover art, the song title with the artist under it, and the visualizer filling the rest.
-/// Tapping the cover art or the waveform closes it.
+/// a swipeable track card (cover art, title, artist) and the visualizer filling the rest.
+/// Tapping the card or the waveform closes it.
 final class NowPlayingView: NSView {
     let visualizer: VisualizerView
     var onClose: (() -> Void)?
+    var onSkip: ((SkipDirection) -> Void)?
 
-    private let art = ArtworkView()
-    private let trackLabel = TrackLabelView()
+    private let carousel = TrackCarouselView()
 
     init(visualizer: VisualizerView) {
         self.visualizer = visualizer
@@ -17,10 +17,11 @@ final class NowPlayingView: NSView {
         layer?.backgroundColor = NSColor.black.cgColor
         setContentCompressionResistancePriority(.defaultLow, for: .horizontal)
 
-        art.onTap = { [weak self] in self?.onClose?() }
+        carousel.onTap = { [weak self] in self?.onClose?() }
+        carousel.onSkip = { [weak self] direction in self?.onSkip?(direction) }
         visualizer.onTap = { [weak self] in self?.onClose?() }
         // Frames are set by hand in layout(); Touch Bar controls fight Auto Layout size constraints.
-        for view in [art, trackLabel, visualizer] as [NSView] {
+        for view in [carousel, visualizer] as [NSView] {
             view.translatesAutoresizingMaskIntoConstraints = true
             addSubview(view)
         }
@@ -33,30 +34,31 @@ final class NowPlayingView: NSView {
     override func layout() {
         super.layout()
         let h = bounds.height
-        art.frame = NSRect(x: 4, y: (h - 28) / 2, width: 28, height: 28)
-        trackLabel.frame = NSRect(x: art.frame.maxX + 14, y: 0, width: 170, height: h)
-        let vx = trackLabel.frame.maxX + 10
+        // Card = 28pt art + 14pt gap + 170pt of text.
+        carousel.frame = NSRect(x: 4, y: 0, width: 212, height: h)
+        let vx = carousel.frame.maxX + 10
         visualizer.frame = NSRect(x: vx, y: 0, width: max(0, bounds.width - vx), height: h)
     }
 
     func setTrack(title: String, artist: String) {
-        trackLabel.title = title
-        trackLabel.artist = artist
+        carousel.setCurrent(title: title, artist: artist)
     }
 
-    func setArtwork(_ image: NSImage?) { art.image = image }
+    func setArtwork(_ image: NSImage?) { carousel.setCurrentArtwork(image) }
+
+    func setNeighbors(previous: TrackCardInfo?, next: TrackCardInfo?) {
+        carousel.setNeighbors(previous: previous, next: next)
+    }
 }
 
-/// Rounded cover art that closes the bar when tapped.
+/// Rounded cover art.
 final class ArtworkView: NSView {
     var image: NSImage? {
         didSet { layer?.contents = image }
     }
-    var onTap: (() -> Void)?
 
     override init(frame: NSRect) {
         super.init(frame: frame)
-        allowedTouchTypes = [.direct]
         wantsLayer = true
         layer?.cornerRadius = 4
         layer?.masksToBounds = true
@@ -67,8 +69,6 @@ final class ArtworkView: NSView {
 
     override var wantsUpdateLayer: Bool { true }
     override func updateLayer() { layer?.contents = image }
-
-    override func touchesEnded(with event: NSEvent) { onTap?() }
 }
 
 /// Static two-line title/artist label; names too long for the box end in "…".

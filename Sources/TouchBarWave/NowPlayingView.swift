@@ -2,10 +2,11 @@ import AppKit
 
 /// What the Touch Bar shows after tapping the Spotify button:
 /// a swipeable track card (cover art, title, artist) and the visualizer filling the rest.
-/// Tapping the card or the waveform closes it.
+/// Tapping the card plays/pauses; tapping the waveform closes it.
 final class NowPlayingView: NSView {
     let visualizer: VisualizerView
     var onClose: (() -> Void)?
+    var onPlayPause: (() -> Void)?
     var onSkip: ((SkipDirection) -> Void)?
 
     private let carousel = TrackCarouselView()
@@ -17,7 +18,7 @@ final class NowPlayingView: NSView {
         layer?.backgroundColor = NSColor.black.cgColor
         setContentCompressionResistancePriority(.defaultLow, for: .horizontal)
 
-        carousel.onTap = { [weak self] in self?.onClose?() }
+        carousel.onTap = { [weak self] in self?.onPlayPause?() }
         carousel.onSkip = { [weak self] direction in self?.onSkip?(direction) }
         visualizer.onTap = { [weak self] in self?.onClose?() }
         // Frames are set by hand in layout(); Touch Bar controls fight Auto Layout size constraints.
@@ -46,6 +47,8 @@ final class NowPlayingView: NSView {
 
     func setArtwork(_ image: NSImage?) { carousel.setCurrentArtwork(image) }
 
+    func setAccentColor(_ color: NSColor) { carousel.accentColor = color }
+
     func setNeighbors(previous: TrackCardInfo?, next: TrackCardInfo?) {
         carousel.setNeighbors(previous: previous, next: next)
     }
@@ -69,6 +72,45 @@ final class ArtworkView: NSView {
 
     override var wantsUpdateLayer: Bool { true }
     override func updateLayer() { layer?.contents = image }
+
+    /// Ink ripple from the center, clipped to the rounded cover, plus a small press-and-bounce.
+    /// Stays inside the cover so nothing gets cut off by the 30pt-tall Touch Bar.
+    func ripple(color: NSColor) {
+        guard let layer else { return }
+        let size = max(bounds.width, bounds.height) * 1.5  // big enough to reach the corners
+        let ink = CAShapeLayer()
+        ink.path = CGPath(ellipseIn: CGRect(x: -size / 2, y: -size / 2, width: size, height: size), transform: nil)
+        ink.position = CGPoint(x: bounds.midX, y: bounds.midY)
+        ink.fillColor = (color.blended(withFraction: 0.3, of: .white) ?? color).withAlphaComponent(0.6).cgColor
+        ink.opacity = 0
+        layer.addSublayer(ink)
+
+        let grow = CABasicAnimation(keyPath: "transform.scale")
+        grow.fromValue = 0.05
+        grow.toValue = 1
+        let fade = CAKeyframeAnimation(keyPath: "opacity")
+        fade.values = [0, 1, 0]
+        fade.keyTimes = [0, 0.2, 1]
+        let inkGroup = CAAnimationGroup()
+        inkGroup.animations = [grow, fade]
+        inkGroup.duration = 0.55
+        inkGroup.timingFunction = CAMediaTimingFunction(name: .easeOut)
+        ink.add(inkGroup, forKey: "ink")
+        DispatchQueue.main.asyncAfter(deadline: .now() + 0.6) { ink.removeFromSuperlayer() }
+
+        // A view's layer scales from its corner, so scale around the center explicitly.
+        func scaled(_ s: CGFloat) -> NSValue {
+            var t = CATransform3DMakeTranslation(bounds.midX, bounds.midY, 0)
+            t = CATransform3DScale(t, s, s, 1)
+            return NSValue(caTransform3D: CATransform3DTranslate(t, -bounds.midX, -bounds.midY, 0))
+        }
+        let press = CAKeyframeAnimation(keyPath: "transform")
+        press.values = [scaled(1), scaled(0.86), scaled(1.03), scaled(1)]
+        press.keyTimes = [0, 0.3, 0.7, 1]
+        press.duration = 0.35
+        press.timingFunction = CAMediaTimingFunction(name: .easeInEaseOut)
+        layer.add(press, forKey: "press")
+    }
 }
 
 /// Static two-line title/artist label; names too long for the box end in "…".

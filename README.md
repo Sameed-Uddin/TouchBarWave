@@ -2,16 +2,17 @@
 
 A live Spotify visualizer for the MacBook Pro Touch Bar.
 
-Tap the glowing yellow Spotify button in the control strip and the whole Touch Bar turns into a now-playing display: the album cover, the song and artist, and a glowing waveform that reacts to the music in real time, colored from the album art.
+Tap the album-art button in the control strip and the whole Touch Bar turns into a now-playing display: the album cover, the song and artist, and a glowing waveform that reacts to the music in real time, colored from the album art.
 
 ## Features
 
 - **Live waveform**: a smooth, mirrored "silk ribbon" driven by a real-time FFT of Spotify's audio (bass on the left, highs on the right)
 - **Album-art colors**: the waveform's gradient is picked from the two most vivid colors of the current cover
 - **Now playing**: cover art, song title and artist, updated on every track change
-- **Always one tap away**: a pulsing yellow Spotify button lives in the control strip in every app
+- **Always one tap away**: a button in the control strip shows the current cover, glowing in the album's color with the music
+- **Tap to play/pause**: tap the song card for a ripple from the cover and play/pause
 - **Swipe to skip**: drag the song card left/right to peek at the next/previous song (cover, title, artist) and let go to skip
-- **Stays up across apps**: tap the waveform or cover to close it and get the current app's Touch Bar back
+- **Stays up across apps**: tap the waveform to close it and get the current app's Touch Bar back
 - **Launch at login**: on by default, toggle it from the menu bar icon
 
 ## Requirements

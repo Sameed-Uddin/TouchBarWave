@@ -15,7 +15,7 @@ echo "Built $APP"
 
 if [[ "${1:-}" == "run" ]]; then
     INSTALLED="$HOME/Applications/TouchBarWave.app"
-    pkill -x TouchBarWave 2>/dev/null || true
+    pkill -x TouchBarWave 2>/dev/null && sleep 1 || true
     mkdir -p "$HOME/Applications"
     rm -rf "$INSTALLED"
     ditto "$APP" "$INSTALLED"

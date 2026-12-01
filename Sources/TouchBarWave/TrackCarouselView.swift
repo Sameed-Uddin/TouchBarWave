@@ -11,10 +11,12 @@ enum SkipDirection {
 }
 
 /// Cover art + title + artist as one card. Drag it left to peek at the next song, right for the previous one;
-/// let go past the threshold to skip, or before it to snap back. A plain tap calls `onTap`.
+/// let go past the threshold to skip, or before it to snap back. A plain tap ripples the cover and calls `onTap`.
 final class TrackCarouselView: NSView {
     var onTap: (() -> Void)?
     var onSkip: ((SkipDirection) -> Void)?
+    /// Ripple color; follows the album art.
+    var accentColor: NSColor = .white
 
     private(set) var current = TrackCardInfo(title: "Spotify", artist: "", artwork: nil)
     private var next: TrackCardInfo?
@@ -34,6 +36,7 @@ final class TrackCarouselView: NSView {
     override init(frame: NSRect) {
         super.init(frame: frame)
         allowedTouchTypes = [.direct]
+        wantsLayer = true
         clipsToBounds = true
         addSubview(peekCard)
         addSubview(currentCard)
@@ -107,6 +110,7 @@ final class TrackCarouselView: NSView {
         touchStartX = nil
         guard moved else {
             offset = 0
+            currentCard.ripple(color: accentColor)
             onTap?()
             return
         }
@@ -190,6 +194,8 @@ final class TrackCardView: NSView {
     }
 
     required init?(coder: NSCoder) { fatalError() }
+
+    func ripple(color: NSColor) { art.ripple(color: color) }
 
     func show(_ info: TrackCardInfo) {
         art.image = info.artwork

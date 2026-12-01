@@ -1,3 +1,4 @@
+import Accelerate
 import AppKit
 import ServiceManagement
 
@@ -42,8 +43,15 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         nowPlaying.onArtwork = { [weak self] image in
             guard let self else { return }
             nowPlayingView.setArtwork(image)
-            visualizer.palette = BarPalette.from(image)
+            let palette = BarPalette.from(image)
+            visualizer.palette = palette
+            nowPlayingView.setAccentColor(palette.high)
+            touchBar.trayButton.setArtwork(image)
+            touchBar.trayButton.setGlowColor(palette.high)
             currentEntry?.card.artwork = image
+        }
+        nowPlayingView.onPlayPause = { [weak self] in
+            self?.nowPlaying.togglePlayPause()
         }
         nowPlayingView.onSkip = { [weak self] direction in
             self?.nowPlaying.skip(direction)
@@ -110,6 +118,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             }
         }
         playing = SpotifyAudioTap.isPlaying(processes)
+        touchBar.trayButton.setPlaying(playing)
+        if playing, nowPlaying.track == nil { nowPlaying.refresh() }
         if !touchBar.isPresented { touchBar.showTray() }
         spotifyRunningChanged(!NSRunningApplication.runningApplications(withBundleIdentifier: SpotifyNowPlaying.bundleID).isEmpty)
 
@@ -155,9 +165,12 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     }
 
     private func renderFrame() {
+        if playing { ring.copyLatest(into: &samples) }
+        // The control strip button glows with the music even while the full bar is closed.
+        touchBar.trayButton.setLevel(playing ? vDSP.rootMeanSquare(samples[(samples.count - 2048)...]) : 0)
+
         guard touchBar.isPresented else { return }
         if playing {
-            ring.copyLatest(into: &samples)
             analyzer.process(samples, sampleRate: tap.sampleRate)
         } else {
             analyzer.decay()

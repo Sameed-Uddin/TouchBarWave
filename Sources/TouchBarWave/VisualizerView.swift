@@ -70,11 +70,11 @@ final class VisualizerView: NSView {
         ribbon.close()
 
         let gradient = NSGradient(colors: [
-            palette.low.withAlphaComponent(0.65),
+            palette.low.withAlphaComponent(0.85),
             palette.low,
             palette.high,
             palette.low,
-            palette.low.withAlphaComponent(0.65),
+            palette.low.withAlphaComponent(0.85),
         ])
 
         // 1. Soft glow behind the ribbon.
@@ -83,31 +83,21 @@ final class VisualizerView: NSView {
         glow.shadowColor = palette.high
         glow.shadowBlurRadius = 12
         glow.set()
-        palette.low.withAlphaComponent(0.8).setFill()
+        palette.low.setFill()
         ribbon.fill()
         NSGraphicsContext.restoreGraphicsState()
 
         // 2. Gradient body.
         gradient?.draw(in: ribbon, angle: 0)
 
-        // 3. Darker core toward the center line gives it depth.
-        NSGraphicsContext.saveGraphicsState()
-        ribbon.addClip()
-        NSGradient(colors: [
-            NSColor.black.withAlphaComponent(0),
-            NSColor.black.withAlphaComponent(0.12),
-            NSColor.black.withAlphaComponent(0),
-        ])?.draw(in: bounds, angle: 90)
-        NSGraphicsContext.restoreGraphicsState()
-
-        // 4. Bright crisp edges.
+        // 3. Crisp edges in the album's own color (no white mixed in, so reds stay red).
         let edge = NSBezierPath()
         edge.move(to: top[0])
         addSmoothCurve(through: top, to: edge)
         edge.move(to: bottom[0])
         addSmoothCurve(through: bottom, to: edge)
         edge.lineWidth = 1
-        (palette.high.blended(withFraction: 0.55, of: .white) ?? .white).setStroke()
+        palette.high.setStroke()
         edge.stroke()
     }
 

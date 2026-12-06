@@ -43,7 +43,7 @@ struct BarPalette {
         func color(_ i: Int) -> NSColor {
             NSColor(
                 hue: hue[i] / weight[i],
-                saturation: max(0.6, sat[i] / weight[i]),
+                saturation: max(0.8, sat[i] / weight[i]),
                 brightness: 1,
                 alpha: 1
             )
@@ -61,7 +61,13 @@ struct BarPalette {
             .max(by: { weight[$0] < weight[$1] })
 
         let low = color(primary)
-        let high = secondary.map(color) ?? (low.blended(withFraction: 0.55, of: .white) ?? .white)
+        // Single-color covers: a neighbouring hue of the same color instead of mixing in white, so it stays vivid.
+        let high = secondary.map(color) ?? NSColor(
+            hue: (low.hueComponent + 0.05).truncatingRemainder(dividingBy: 1),
+            saturation: max(0.7, low.saturationComponent - 0.1),
+            brightness: 1,
+            alpha: 1
+        )
         return BarPalette(low: low, high: high)
     }
 }

@@ -2,11 +2,9 @@ import AudioToolbox
 import CoreAudio
 import Foundation
 
-/// Captures only Spotify's audio output using a Core Audio process tap (macOS 14.4+).
-/// Spotify keeps playing normally; we just get a copy of the samples.
-final class SpotifyAudioTap {
-    static let bundlePrefix = "com.spotify.client"
-
+/// Captures only the music apps' audio output (Spotify, Apple Music) using a Core Audio process tap (macOS 14.4+).
+/// The apps keep playing normally; we just get a copy of the samples.
+final class PlayerAudioTap {
     private let ring: SampleRing
     private let queue = DispatchQueue(label: "TouchBarWave.tap", qos: .userInteractive)
     private var tapID = AudioObjectID(kAudioObjectUnknown)
@@ -22,10 +20,10 @@ final class SpotifyAudioTap {
 
     deinit { stop() }
 
-    /// Core Audio process objects for Spotify and all its helper processes.
-    static func spotifyProcesses() -> [AudioObjectID] {
+    /// Core Audio process objects for an app and all its helper processes (Spotify plays through "com.spotify.client.helper").
+    static func processes(bundleID: String) -> [AudioObjectID] {
         CA.objectIDs(AudioObjectID(kAudioObjectSystemObject), kAudioHardwarePropertyProcessObjectList)
-            .filter { CA.string($0, kAudioProcessPropertyBundleID)?.hasPrefix(bundlePrefix) == true }
+            .filter { CA.string($0, kAudioProcessPropertyBundleID)?.hasPrefix(bundleID) == true }
             .sorted()
     }
 
@@ -41,7 +39,7 @@ final class SpotifyAudioTap {
         description.uuid = UUID()
         description.muteBehavior = .unmuted
         description.isPrivate = true
-        description.name = "TouchBarWave Spotify tap"
+        description.name = "TouchBarWave music tap"
         try check(AudioHardwareCreateProcessTap(description, &tapID), "Create process tap")
 
         let format = CA.value(tapID, kAudioTapPropertyFormat, default: AudioStreamBasicDescription())

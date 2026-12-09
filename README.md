@@ -1,6 +1,6 @@
 # TouchBarWave
 
-A live Spotify visualizer for the MacBook Pro Touch Bar.
+A live Spotify and Apple Music visualizer for the MacBook Pro Touch Bar.
 
 ![TouchBarWave on a MacBook Pro Touch Bar: album cover, song and artist, and a waveform colored from the album art, changing across three songs](docs/demo.gif)
 
@@ -8,8 +8,9 @@ Tap the album-art button in the control strip and the whole Touch Bar turns into
 
 ## Features
 
-- **Live waveform**: a smooth, mirrored "silk ribbon" driven by a real-time FFT of Spotify's audio (bass on the left, highs on the right)
-- **Album-art colors**: the waveform's gradient is picked from the two most vivid colors of the current cover
+- **Spotify and Apple Music**: follows whichever app is playing and switches automatically
+- **Live waveform**: a smooth, mirrored "silk ribbon" driven by a real-time FFT of the music app's audio (bass on the left, highs on the right)
+- **Album-art colors**: up to six colors from the current cover spread across the waveform, including earthy tones like brown
 - **Now playing**: cover art, song title and artist, updated on every track change
 - **Always one tap away**: a button in the control strip shows the current cover, glowing in the album's color with the music
 - **Tap to play/pause**: tap the song card for a ripple from the cover and play/pause
@@ -22,7 +23,7 @@ Tap the album-art button in the control strip and the whole Touch Bar turns into
 - A MacBook Pro with a Touch Bar
 - macOS 14.4 or later (uses Core Audio process taps)
 - Xcode / Swift toolchain
-- Spotify desktop app
+- Spotify desktop app and/or Apple Music (the Music app)
 
 ## Build & run
 
@@ -34,12 +35,12 @@ This builds the app, installs it to `~/Applications/TouchBarWave.app` and launch
 
 On first launch macOS asks for two permissions:
 
-1. **System audio recording**: to listen to Spotify's audio only (nothing is recorded or saved)
-2. **Automation → Spotify**: to read the current song name and cover art, and to skip songs
+1. **System audio recording**: to listen to Spotify's and Apple Music's audio only (nothing is recorded or saved)
+2. **Automation → Spotify / Music**: to read the current song and cover art, and to play, pause and skip songs
 
 ## Next / previous song previews (optional)
 
-Swiping always skips songs. To also *see* the next/previous song while swiping, connect the Spotify Web API:
+Swiping always skips songs, and swiping right always previews the previous song. To also *see* the next song on Spotify, connect the Spotify Web API (Apple Music doesn't share its Up Next queue with other apps, so its next-song preview shows a placeholder):
 
 1. Create an app at [developer.spotify.com/dashboard](https://developer.spotify.com/dashboard)
 2. Set its Redirect URI to `http://127.0.0.1:8975/callback` and enable **Web API**
@@ -49,11 +50,11 @@ Swiping always skips songs. To also *see* the next/previous song while swiping, 
 
 | Part | File |
 | --- | --- |
-| Captures only Spotify's audio with a Core Audio process tap | `Sources/TouchBarWave/SpotifyAudioTap.swift` |
+| Captures only the music apps' audio with a Core Audio process tap | `Sources/TouchBarWave/PlayerAudioTap.swift` |
 | FFT → log-spaced, auto-gained frequency bands (Accelerate/vDSP) | `Sources/TouchBarWave/SpectrumAnalyzer.swift` |
 | Draws the waveform | `Sources/TouchBarWave/VisualizerView.swift` |
 | Picks colors from the album art | `Sources/TouchBarWave/BarPalette.swift` |
-| Song title, artist and cover via AppleScript | `Sources/TouchBarWave/SpotifyNowPlaying.swift` |
+| Song, cover, play/pause and skip for Spotify and Apple Music via AppleScript | `Sources/TouchBarWave/MusicPlayer.swift` |
 | Cover + title layout | `Sources/TouchBarWave/NowPlayingView.swift` |
 | Swipeable song card with next/previous peek | `Sources/TouchBarWave/TrackCarouselView.swift` |
 | Next/previous song info (Web API, PKCE sign-in) | `Sources/TouchBarWave/SpotifyWebAPI.swift` |

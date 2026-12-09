@@ -8,6 +8,8 @@ final class TouchBarController: NSObject, NSTouchBarDelegate {
 
     let nowPlaying: NowPlayingView
     let trayButton = NowPlayingTrayButton()
+    /// Called right before the bar opens (e.g. to launch a music app if none is running).
+    var willPresent: (() -> Void)?
     private let touchBar = NSTouchBar()
     private(set) var isPresented = false
 
@@ -37,11 +39,7 @@ final class TouchBarController: NSObject, NSTouchBarDelegate {
     }
 
     @objc func present() {
-        // Tapping the button with Spotify closed opens it; track info arrives once it starts playing.
-        if NSRunningApplication.runningApplications(withBundleIdentifier: SpotifyNowPlaying.bundleID).isEmpty,
-           let url = NSWorkspace.shared.urlForApplication(withBundleIdentifier: SpotifyNowPlaying.bundleID) {
-            NSWorkspace.shared.openApplication(at: url, configuration: NSWorkspace.OpenConfiguration())
-        }
+        willPresent?()
         TBPresentSystemModal(touchBar, Self.trayID)
         isPresented = true
     }
@@ -59,13 +57,6 @@ final class TouchBarController: NSObject, NSTouchBarDelegate {
         item.view = nowPlaying
         return item
     }
-
-    static let spotifyIcon: NSImage = {
-        if let url = NSWorkspace.shared.urlForApplication(withBundleIdentifier: SpotifyNowPlaying.bundleID) {
-            return NSWorkspace.shared.icon(forFile: url.path)
-        }
-        return NSImage(systemSymbolName: "music.note", accessibilityDescription: "Spotify")!
-    }()
 }
 
 /// Control strip button. While music plays it shows the current cover with a glow in the album's color

@@ -18,7 +18,7 @@ final class TrackCarouselView: NSView {
     /// Ripple color; follows the album art.
     var accentColor: NSColor = .white
 
-    private(set) var current = TrackCardInfo(title: "Spotify", artist: "", artwork: nil)
+    private(set) var current = TrackCardInfo(title: "Nothing playing", artist: "", artwork: nil)
     private var next: TrackCardInfo?
     private var previous: TrackCardInfo?
 
@@ -77,7 +77,7 @@ final class TrackCarouselView: NSView {
         peekCard.frame = bounds.offsetBy(dx: shift + offset, dy: 0)
     }
 
-    /// Real track info when the Spotify Web API is connected, otherwise a "Next/Previous song" placeholder.
+    /// Real track info when known (play history, or the Spotify Web API), otherwise a "Next/Previous song" placeholder.
     private func info(for direction: SkipDirection) -> TrackCardInfo {
         switch direction {
         case .next:
@@ -133,7 +133,7 @@ final class TrackCarouselView: NSView {
         let target = (bounds.width + gap) * (direction == .next ? -1 : 1)
         animate(to: target) { [weak self] in
             guard let self else { return }
-            // The peeked card becomes the current one right away; Spotify's own update follows a moment later.
+            // The peeked card becomes the current one right away; the player's own update follows a moment later.
             let old = current
             current = info(for: direction)
             switch direction {

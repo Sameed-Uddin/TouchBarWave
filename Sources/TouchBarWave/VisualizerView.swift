@@ -69,13 +69,15 @@ final class VisualizerView: NSView {
         addSmoothCurve(through: bottom.reversed(), to: ribbon)
         ribbon.close()
 
-        let gradient = NSGradient(colors: [
-            palette.low.withAlphaComponent(0.85),
-            palette.low,
-            palette.high,
-            palette.low,
-            palette.low.withAlphaComponent(0.85),
-        ])
+        // All the cover's colors spread across the ribbon, softening slightly at the tips.
+        let colors = palette.ribbon
+        let gradient = NSGradient(colors: [colors.first!.withAlphaComponent(0.85)] + colors + [colors.last!.withAlphaComponent(0.85)])
+        // Edges: the same colors, a touch lighter so the outline stays crisp against the body.
+        // (Converted to RGB first: grey colors have no hue and AppKit throws if asked for one.)
+        let edgeGradient = NSGradient(colors: colors.map {
+            let c = $0.usingColorSpace(.sRGB) ?? $0
+            return NSColor(hue: c.hueComponent, saturation: max(0, c.saturationComponent - 0.12), brightness: 1, alpha: 1)
+        })
 
         // 1. Soft glow behind the ribbon.
         NSGraphicsContext.saveGraphicsState()
@@ -90,15 +92,20 @@ final class VisualizerView: NSView {
         // 2. Gradient body.
         gradient?.draw(in: ribbon, angle: 0)
 
-        // 3. Crisp edges in the album's own color (no white mixed in, so reds stay red).
+        // 3. Crisp edges following the same color gradient.
         let edge = NSBezierPath()
         edge.move(to: top[0])
         addSmoothCurve(through: top, to: edge)
         edge.move(to: bottom[0])
         addSmoothCurve(through: bottom, to: edge)
-        edge.lineWidth = 1
-        palette.high.setStroke()
-        edge.stroke()
+        guard let context = NSGraphicsContext.current?.cgContext else { return }
+        NSGraphicsContext.saveGraphicsState()
+        context.addPath(edge.cgPath)
+        context.setLineWidth(1)
+        context.replacePathWithStrokedPath()
+        context.clip()
+        edgeGradient?.draw(in: bounds, angle: 0)
+        NSGraphicsContext.restoreGraphicsState()
     }
 
     /// Catmull-Rom spline through `points` (the path must already be at points[0]).

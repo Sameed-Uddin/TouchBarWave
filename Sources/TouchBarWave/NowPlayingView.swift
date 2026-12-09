@@ -1,6 +1,6 @@
 import AppKit
 
-/// What the Touch Bar shows after tapping the Spotify button:
+/// What the Touch Bar shows after tapping the control strip button:
 /// a swipeable track card (cover art, title, artist) and the visualizer filling the rest.
 /// Tapping the card plays/pauses; tapping the waveform closes it.
 final class NowPlayingView: NSView {
@@ -115,7 +115,7 @@ final class ArtworkView: NSView {
 
 /// Static two-line title/artist label; names too long for the box end in "…".
 final class TrackLabelView: NSView {
-    var title = "Spotify" { didSet { needsDisplay = true } }
+    var title = "" { didSet { needsDisplay = true } }
     var artist = "" { didSet { needsDisplay = true } }
 
     private static func attributes(size: CGFloat, weight: NSFont.Weight, color: NSColor) -> [NSAttributedString.Key: Any] {

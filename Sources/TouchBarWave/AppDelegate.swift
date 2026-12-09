@@ -5,12 +5,17 @@ import ServiceManagement
 @MainActor
 final class AppDelegate: NSObject, NSApplicationDelegate {
     private let ring = SampleRing(capacity: 8192)
-    private lazy var tap = SpotifyAudioTap(ring: ring)
+    private lazy var tap = PlayerAudioTap(ring: ring)
     private let analyzer = SpectrumAnalyzer(bandCount: 72)
     private let visualizer = VisualizerView(frame: NSRect(x: 0, y: 0, width: 1000, height: 30))
     private lazy var nowPlayingView = NowPlayingView(visualizer: visualizer)
     private lazy var touchBar = TouchBarController(nowPlaying: nowPlayingView)
-    private let nowPlaying = SpotifyNowPlaying()
+    private let players = [MusicPlayer(kind: .spotify), MusicPlayer(kind: .appleMusic)]
+    /// The app whose song is shown: whichever is playing, else the last one that played.
+    private lazy var active: MusicPlayer = {
+        let saved = UserDefaults.standard.string(forKey: "activePlayer").flatMap(MusicPlayer.Kind.init(rawValue:))
+        return players.first { $0.kind == saved } ?? players[0]
+    }()
     private let webAPI = SpotifyWebAPI()
 
     private var statusItem: NSStatusItem!
@@ -20,8 +25,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     private var samples: [Float] = []
 
     private var playing = false
-    private var spotifyFrontmost = false
-    private var spotifyRunning = false
+    private var anyPlayerRunning = false
     private var lastError: String?
     private var neighborsTask: Task<Void, Never>?
     /// Songs played this session (oldest first), so swiping right can preview the previous song without the Web API.
@@ -31,30 +35,25 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
 
     func applicationDidFinishLaunching(_ notification: Notification) {
         samples = [Float](repeating: 0, count: analyzer.fftSize)
-        nowPlayingView.setArtwork(TouchBarController.spotifyIcon)
-        _ = touchBar
+        nowPlayingView.setArtwork(active.icon)
+        touchBar.willPresent = { [weak self] in self?.launchPlayerIfNeeded() }
 
-        nowPlaying.onTrackChange = { [weak self] track in
-            guard let self else { return }
-            nowPlayingView.setTrack(title: track.title, artist: track.artist)
-            recordHistory(track)
-            refreshNeighbors()
-        }
-        nowPlaying.onArtwork = { [weak self] image in
-            guard let self else { return }
-            nowPlayingView.setArtwork(image)
-            let palette = BarPalette.from(image)
-            visualizer.palette = palette
-            nowPlayingView.setAccentColor(palette.high)
-            touchBar.trayButton.setArtwork(image)
-            touchBar.trayButton.setGlowColor(palette.high)
-            currentEntry?.card.artwork = image
+        for player in players {
+            // Each app reports its own songs; only the active one drives the Touch Bar.
+            player.onTrackChange = { [weak self, unowned player] track in
+                guard let self, player === active else { return }
+                showTrack(track)
+            }
+            player.onArtwork = { [weak self, unowned player] image in
+                guard let self, player === active else { return }
+                showArtwork(image)
+            }
         }
         nowPlayingView.onPlayPause = { [weak self] in
-            self?.nowPlaying.togglePlayPause()
+            self?.active.togglePlayPause()
         }
         nowPlayingView.onSkip = { [weak self] direction in
-            self?.nowPlaying.skip(direction)
+            self?.active.skip(direction)
         }
         webAPI.onConnectionChange = { [weak self] connected in
             guard let self else { return }
@@ -74,11 +73,11 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             MainActor.assumeIsolated { self?.renderFrame() }
         }
         let watch = Timer(timeInterval: 1, repeats: true) { [weak self] _ in
-            MainActor.assumeIsolated { self?.watchSpotify() }
+            MainActor.assumeIsolated { self?.watchPlayers() }
         }
         RunLoop.main.add(render, forMode: .common)
         RunLoop.main.add(watch, forMode: .common)
-        watchSpotify()
+        watchPlayers()
         frontmostAppChanged()
         if CommandLine.arguments.contains("--show") { showNow() }
     }
@@ -89,25 +88,17 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         touchBar.hideTray()
     }
 
-    // MARK: - Spotify tracking
+    // MARK: - Player tracking
 
-    /// Once opened, the bar stays up across app switches until the waveform or cover art is tapped.
+    /// Once opened, the bar stays up across app switches until the waveform is tapped.
     private func frontmostAppChanged() {
-        spotifyFrontmost = NSWorkspace.shared.frontmostApplication?.bundleIdentifier == SpotifyNowPlaying.bundleID
-        if spotifyFrontmost {
-            nowPlaying.refresh()
-        }
+        let front = NSWorkspace.shared.frontmostApplication?.bundleIdentifier
+        players.first { $0.bundleID == front }?.refresh()
     }
 
-    /// The glowing button is always in the control strip; quitting Spotify closes the bar.
-    private func spotifyRunningChanged(_ running: Bool) {
-        guard running != spotifyRunning else { return }
-        spotifyRunning = running
-        if !running, touchBar.isPresented { touchBar.minimize() }
-    }
-
-    private func watchSpotify() {
-        let processes = SpotifyAudioTap.spotifyProcesses()
+    private func watchPlayers() {
+        // One tap covers every music app, so the waveform follows whichever is making sound.
+        let processes = players.flatMap { PlayerAudioTap.processes(bundleID: $0.bundleID) }.sorted()
         if processes != tap.tappedProcesses {
             do {
                 try tap.start(processes: processes)
@@ -117,11 +108,23 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
                 NSLog("TouchBarWave: \(error)")
             }
         }
-        playing = SpotifyAudioTap.isPlaying(processes)
+
+        // Switch to an app as soon as it starts playing while the shown one is silent.
+        let audible = players.filter { PlayerAudioTap.isPlaying(PlayerAudioTap.processes(bundleID: $0.bundleID)) }
+        if !audible.contains(where: { $0 === active }), let newcomer = audible.first {
+            setActive(newcomer)
+        }
+        playing = !audible.isEmpty
         touchBar.trayButton.setPlaying(playing)
-        if playing, nowPlaying.track == nil { nowPlaying.refresh() }
+        if playing, active.track == nil { active.refresh() }
         if !touchBar.isPresented { touchBar.showTray() }
-        spotifyRunningChanged(!NSRunningApplication.runningApplications(withBundleIdentifier: SpotifyNowPlaying.bundleID).isEmpty)
+
+        // Quitting every music app closes the bar.
+        let running = players.contains { $0.isRunning }
+        if running != anyPlayerRunning {
+            anyPlayerRunning = running
+            if !running, touchBar.isPresented { touchBar.minimize() }
+        }
 
         // The queue can change without the song changing (e.g. "Add to queue"), so re-check it now and then.
         secondsSinceNeighbors += 1
@@ -129,7 +132,39 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         refreshMenu()
     }
 
-    private func recordHistory(_ track: SpotifyTrack) {
+    private func setActive(_ player: MusicPlayer) {
+        active = player
+        UserDefaults.standard.set(player.kind.rawValue, forKey: "activePlayer")
+        nowPlayingView.setArtwork(player.icon)
+        player.refresh()
+        player.republish()
+    }
+
+    private func showTrack(_ track: PlayerTrack) {
+        nowPlayingView.setTrack(title: track.title, artist: track.artist)
+        recordHistory(track)
+        refreshNeighbors()
+    }
+
+    private func showArtwork(_ image: NSImage) {
+        nowPlayingView.setArtwork(image)
+        let palette = BarPalette.from(image)
+        visualizer.palette = palette
+        nowPlayingView.setAccentColor(palette.high)
+        touchBar.trayButton.setArtwork(image)
+        touchBar.trayButton.setGlowColor(palette.high)
+        currentEntry?.card.artwork = image
+    }
+
+    /// Tapping the button with no music app open launches the last one used.
+    private func launchPlayerIfNeeded() {
+        guard !players.contains(where: { $0.isRunning }),
+              let url = NSWorkspace.shared.urlForApplication(withBundleIdentifier: active.bundleID)
+        else { return }
+        NSWorkspace.shared.openApplication(at: url, configuration: NSWorkspace.OpenConfiguration())
+    }
+
+    private func recordHistory(_ track: PlayerTrack) {
         if history.last?.id == track.id {
             // Went back a song: it's current again, so it's no longer "previous".
             history.removeLast()
@@ -140,14 +175,15 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         currentEntry = (track.id, TrackCardInfo(title: track.title, artist: track.artist, artwork: nil))
     }
 
-    /// Previous song comes from our own history; the next song needs the Spotify Web API (the queue isn't exposed locally).
+    /// Previous song comes from our own history. The next song needs the Spotify Web API: neither app exposes
+    /// its queue locally, and Apple Music has no equivalent without a paid developer account.
     private func refreshNeighbors() {
         secondsSinceNeighbors = 0
         neighborsTask?.cancel()
         let localPrevious = history.last?.card
         nowPlayingView.setNeighbors(previous: localPrevious, next: nil)
-        guard webAPI.isConnected else { return }
-        let currentURI = nowPlaying.track?.id
+        guard active.kind == .spotify, webAPI.isConnected else { return }
+        let currentURI = active.track?.id
         neighborsTask = Task { [weak self] in
             guard let self else { return }
             let (previous, next) = await webAPI.neighbors(of: currentURI)
@@ -269,17 +305,17 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         guard statusLine != nil else { return }
         if let lastError {
             statusLine.title = "Error: \(lastError)"
-        } else if tap.tappedProcesses.isEmpty {
-            statusLine.title = "Spotify isn't running"
+        } else if !players.contains(where: { $0.isRunning }) {
+            statusLine.title = "Spotify and Apple Music aren't running"
         } else {
-            statusLine.title = playing ? "Spotify is playing ♪" : "Spotify is paused"
+            statusLine.title = playing ? "\(active.displayName) is playing ♪" : "\(active.displayName) is paused"
         }
         connectItem.title = webAPI.isConnected ? "Disconnect Spotify Song Previews" : "Connect Spotify for Song Previews…"
         loginItem.state = SMAppService.mainApp.status == .enabled ? .on : .off
     }
 
     @objc private func showNow() {
-        nowPlaying.refresh()
+        active.refresh()
         touchBar.present()
     }
 }

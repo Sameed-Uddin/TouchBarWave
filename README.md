@@ -63,3 +63,7 @@ Swiping always skips songs, and swiping right always previews the previous song.
 ## Note
 
 Showing a Touch Bar system-wide relies on private macOS APIs (`NSTouchBar` system modal, `DFRFoundation`), so this app can't be distributed through the Mac App Store.
+
+## License
+
+[MIT](LICENSE)

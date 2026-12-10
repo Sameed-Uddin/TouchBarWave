@@ -3,3 +3,6 @@
 .swiftpm/
 build/
 *.xcodeproj/xcuserdata/
+.env
+.env.*
+.claude/settings.local.json

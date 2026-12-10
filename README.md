@@ -25,18 +25,42 @@ Tap the album-art button in the control strip and the whole Touch Bar turns into
 - Xcode / Swift toolchain
 - Spotify desktop app and/or Apple Music (the Music app)
 
-## Build & run
+## Install
+
+1. Open **Terminal** (⌘ Space, type "Terminal", press Enter).
+
+2. Install Apple's command-line developer tools (skip this if Xcode is already installed):
+
+   ```sh
+   xcode-select --install
+   ```
+
+   Click **Install** in the popup and wait for it to finish.
+
+3. Download, build and launch TouchBarWave:
+
+   ```sh
+   git clone https://github.com/Sameed-Uddin/TouchBarWave.git
+   cd TouchBarWave
+   ./build.sh run
+   ```
+
+   This builds the app, installs it to `~/Applications/TouchBarWave.app` and launches it. It runs as a menu bar app (waveform icon) with no Dock icon, and starts automatically at login.
+
+4. Allow the two permissions macOS asks for:
+
+   - **System audio recording**: to listen to Spotify's and Apple Music's audio only (nothing is recorded or saved). If it opens System Settings instead, turn TouchBarWave on there and reopen the app.
+   - **Automation → Spotify / Music**: to read the current song and cover art, and to play, pause and skip songs
+
+5. Play a song in Spotify or Apple Music and tap the new button in the Touch Bar's control strip.
+
+### Updating
 
 ```sh
+cd TouchBarWave
+git pull
 ./build.sh run
 ```
-
-This builds the app, installs it to `~/Applications/TouchBarWave.app` and launches it. It runs as a menu bar app (waveform icon) with no Dock icon.
-
-On first launch macOS asks for two permissions:
-
-1. **System audio recording**: to listen to Spotify's and Apple Music's audio only (nothing is recorded or saved)
-2. **Automation → Spotify / Music**: to read the current song and cover art, and to play, pause and skip songs
 
 ## Next / previous song previews (optional)
 
